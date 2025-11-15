@@ -1,0 +1,10 @@
+{
+  "name": "bot_detector_service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "kafkajs": "^2.2.4"
+  }
+}

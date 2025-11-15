@@ -1,0 +1,152 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "kafka-broker-api-versions --bootstrap-server localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash","-c"]
+    command: >-
+      "sleep 5 && \
+      kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic eligible_voters --partitions 3 --replication-factor 1 --config cleanup.policy=compact --config min.cleanable.dirty.ratio=0.01 --config segment.ms=20000 && \
+      kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic raw_votes --partitions 3 --replication-factor 1 --config cleanup.policy=compact --config min.cleanable.dirty.ratio=0.01 --config segment.ms=20000 && \
+      kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic security_alerts --partitions 3 --replication-factor 1"
+  voter_registration_service:
+    build: ./services/voter_registration_service
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    volumes:
+      - ./services/voter_registration_service/voters.json:/app/voters.json:ro
+    command: ["node","src/index.js"]
+  user_validation_service:
+    build: ./services/user_validation_service
+    depends_on:
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - RABBITMQ_URL=amqp://rabbitmq
+    command: ["node","src/index.js"]
+  voting_api:
+    build: ./services/voting_api
+    depends_on:
+      user_validation_service:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - RABBITMQ_URL=amqp://rabbitmq
+      - PORT=8080
+    ports:
+      - "8080:8080"
+    command: ["node","src/index.js"]
+  vote_processor:
+    build: ./services/vote_processor
+    depends_on:
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - RABBITMQ_URL=amqp://rabbitmq
+    command: ["node","src/index.js"]
+  regional_rollup_service:
+    build: ./services/regional_rollup_service
+    depends_on:
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - RABBITMQ_URL=amqp://rabbitmq
+    command: ["node","src/index.js"]
+  bot_detector_service:
+    build: ./services/bot_detector_service
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    command: ["node","src/index.js"]
+  analytics_archiver:
+    build: ./services/analytics_archiver
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    command: ["node","src/index.js"]
+  global_dashboard_worker:
+    build: ./services/global_dashboard_worker
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq
+      - KAFKA_BROKER=kafka:9092
+      - PORT=8090
+    ports:
+      - "8090:8090"
+    command: ["node","src/index.js"]
+  regional_dashboard_worker:
+    build: ./services/regional_dashboard_worker
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq
+      - PORT=8091
+    ports:
+      - "8091:8091"
+    command: ["node","src/index.js"]
+
+networks:
+  default:
+    driver: bridge

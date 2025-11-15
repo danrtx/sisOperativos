@@ -1,0 +1,11 @@
+{
+  "name": "user_validation_service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "kafkajs": "^2.2.4"
+  }
+}

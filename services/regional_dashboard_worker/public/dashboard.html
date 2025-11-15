@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Resultados Regionales</title>
+  <style>
+    body{font-family:sans-serif;margin:24px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+    .panel{border:1px solid #ddd;padding:12px;border-radius:6px}
+    table{border-collapse:collapse;width:100%}
+    th,td{border:1px solid #ddd;padding:8px;text-align:left}
+    .card{border:1px solid #ccc;padding:8px;margin-bottom:12px}
+    .btn{padding:8px 12px;margin-right:8px}
+  </style>
+</head>
+<body>
+  <h1>Resultados Regionales</h1>
+  <div class="grid">
+    <div class="panel">
+      <h2>Enviar Voto</h2>
+      <form id="voteForm">
+        <label>User ID<br><input id="user" value="ana"></label><br>
+        <label>Candidate ID<br>
+          <select id="cand">
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+          </select>
+        </label><br>
+        <label>Región<br>
+          <select id="reg">
+            <option>Norte</option>
+            <option>Sur</option>
+            <option>Este</option>
+            <option>Oeste</option>
+          </select>
+        </label><br>
+        <label>IP Address<br><input id="ip" value="1.2.3.4"></label><br><br>
+        <button class="btn" type="submit">Enviar voto</button>
+      </form>
+      <div id="resp"></div>
+    </div>
+    <div class="panel">
+      <h2>Resumen por Región</h2>
+      <label>Ver región
+        <select id="viewRegion">
+          <option value="Todas">Todas</option>
+          <option>Norte</option>
+          <option>Sur</option>
+          <option>Este</option>
+          <option>Oeste</option>
+        </select>
+      </label>
+      <div id="regions"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:24px">
+    <h2>Registrar Usuario Elegible</h2>
+    <form id="regForm">
+      <label>User ID<br><input id="regUser" value="danilo"></label>
+      <button class="btn" type="submit">Registrar</button>
+    </form>
+    <div id="regResp"></div>
+  </div>
+
+  <script>
+    const ws = new WebSocket(`ws://${location.host}`)
+    const state = {}
+    const regionsDiv = document.getElementById('regions')
+    ws.onmessage = e => {
+      const obj = JSON.parse(e.data)
+      const key = String(obj.region || '').toLowerCase()
+      state[key] = obj.counts
+      render()
+    }
+
+    function render() {
+      regionsDiv.innerHTML = ''
+      const keys = Object.keys(state).sort()
+      const filter = document.getElementById('viewRegion').value
+      keys.forEach(regionKey => {
+        if (filter !== 'Todas' && regionKey !== filter.toLowerCase()) return
+        const card = document.createElement('div')
+        card.className = 'card'
+        const h = document.createElement('h3')
+        const regionTitle = regionKey.charAt(0).toUpperCase() + regionKey.slice(1)
+        h.textContent = regionTitle
+        card.appendChild(h)
+        const table = document.createElement('table')
+        const thead = document.createElement('thead')
+        thead.innerHTML = '<tr><th>Candidato</th><th>Votos</th></tr>'
+        table.appendChild(thead)
+        const tbody = document.createElement('tbody')
+        const counts = state[regionKey]
+        Object.keys(counts).sort().forEach(c => {
+          const tr = document.createElement('tr')
+          const td1 = document.createElement('td')
+          const td2 = document.createElement('td')
+          td1.textContent = c
+          td2.textContent = counts[c]
+          tr.appendChild(td1)
+          tr.appendChild(td2)
+          tbody.appendChild(tr)
+        })
+        table.appendChild(tbody)
+        card.appendChild(table)
+        regionsDiv.appendChild(card)
+      })
+    }
+
+    document.getElementById('voteForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault()
+      const user_id = document.getElementById('user').value
+      const candidate_id = document.getElementById('cand').value
+      const region = document.getElementById('reg').value
+      const ip_address = document.getElementById('ip').value
+      try {
+        const r = await fetch('http://localhost:8080/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id, candidate_id, region, ip_address }) })
+        document.getElementById('resp').textContent = `HTTP ${r.status}`
+      } catch (e) {
+        document.getElementById('resp').textContent = 'Error de red'
+      }
+    })
+
+
+    document.getElementById('viewRegion').addEventListener('change', render)
+
+    document.getElementById('regForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault()
+      const user_id = document.getElementById('regUser').value
+      try {
+        const r = await fetch('http://localhost:8080/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id }) })
+        const txt = await r.text()
+        document.getElementById('regResp').textContent = `HTTP ${r.status} ${txt}`
+      } catch (e) {
+        document.getElementById('regResp').textContent = 'Error de red'
+      }
+    })
+  </script>
+</body>
+</html>

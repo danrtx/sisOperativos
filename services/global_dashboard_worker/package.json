@@ -1,0 +1,13 @@
+{
+  "name": "global_dashboard_worker",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0",
+    "kafkajs": "^2.2.4"
+  }
+}
