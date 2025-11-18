@@ -1,3 +1,4 @@
+<!-- Global dashboard UI: shows candidate totals, TPS, and security alerts -->
 <!doctype html>
 <html>
 <head>
@@ -75,6 +76,7 @@
   </div>
 
   <script>
+    // Connect to WebSocket served by global_dashboard_worker (localhost:8090)
     const ws = new WebSocket(`ws://${location.host}`)
     const alertsStatus = document.getElementById('alertsStatus')
     const tbl = document.getElementById('tbl')
@@ -147,6 +149,7 @@
       const region = document.getElementById('reg').value
       const ip_address = document.getElementById('ip').value
       try {
+        // Voting API (localhost:8080): validate via RabbitMQ, then publish to Kafka
         const r = await fetch('http://localhost:8080/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id, candidate_id, region, ip_address }) })
         const txt = await r.text()
         document.getElementById('resp').textContent = `HTTP ${r.status} ${txt}`
@@ -197,6 +200,7 @@
       ev.preventDefault()
       const user_id = document.getElementById('regUser').value
       try {
+        // Register eligible user via API (produces to Kafka eligible_voters)
         const r = await fetch('http://localhost:8080/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id }) })
         const txt = await r.text()
         document.getElementById('regResp').textContent = `HTTP ${r.status} ${txt}`

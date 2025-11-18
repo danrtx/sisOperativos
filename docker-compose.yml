@@ -1,4 +1,6 @@
+# Compose orchestrates Kafka, RabbitMQ, and app services; exposes ports to localhost
 services:
+  # Zookeeper stores Kafka cluster metadata
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
     environment:
@@ -6,6 +8,7 @@ services:
       ZOOKEEPER_TICK_TIME: 2000
     ports:
       - "2181:2181"
+  # Kafka broker; advertised as "kafka" inside the Docker network
   kafka:
     image: confluentinc/cp-kafka:7.6.0
     depends_on:
@@ -21,10 +24,12 @@ services:
     ports:
       - "9092:9092"
     healthcheck:
+      # Uses localhost inside the container to verify broker API
       test: ["CMD", "bash", "-lc", "kafka-broker-api-versions --bootstrap-server localhost:9092"]
       interval: 10s
       timeout: 5s
       retries: 20
+  # RabbitMQ broker + management UI (http://localhost:15672)
   rabbitmq:
     image: rabbitmq:3-management
     ports:
@@ -35,6 +40,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+  # Initializes Kafka topics after the broker is healthy
   kafka-init:
     image: confluentinc/cp-kafka:7.6.0
     depends_on:
@@ -43,9 +49,11 @@ services:
     entrypoint: ["/bin/bash","-c"]
     command: >-
       "sleep 5 && \
+      # Compact topics keep the latest record per key (user_id/ip)
       kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic eligible_voters --partitions 3 --replication-factor 1 --config cleanup.policy=compact --config min.cleanable.dirty.ratio=0.01 --config segment.ms=20000 && \
       kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic raw_votes --partitions 3 --replication-factor 1 --config cleanup.policy=compact --config min.cleanable.dirty.ratio=0.01 --config segment.ms=20000 && \
       kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic security_alerts --partitions 3 --replication-factor 1"
+  # Produces eligible voter IDs to Kafka by reading voters.json
   voter_registration_service:
     build: ./services/voter_registration_service
     depends_on:
@@ -56,6 +64,7 @@ services:
     volumes:
       - ./services/voter_registration_service/voters.json:/app/voters.json:ro
     command: ["node","src/index.js"]
+  # Consumes eligible_voters from Kafka and handles RPC validation via RabbitMQ
   user_validation_service:
     build: ./services/user_validation_service
     depends_on:
@@ -67,6 +76,7 @@ services:
       - KAFKA_BROKER=kafka:9092
       - RABBITMQ_URL=amqp://rabbitmq
     command: ["node","src/index.js"]
+  # HTTP API (localhost:8080); validates via RabbitMQ and produces to Kafka
   voting_api:
     build: ./services/voting_api
     depends_on:
@@ -83,6 +93,7 @@ services:
     ports:
       - "8080:8080"
     command: ["node","src/index.js"]
+  # Aggregates global counts from Kafka and publishes live results via RabbitMQ fanout
   vote_processor:
     build: ./services/vote_processor
     depends_on:
@@ -94,6 +105,7 @@ services:
       - KAFKA_BROKER=kafka:9092
       - RABBITMQ_URL=amqp://rabbitmq
     command: ["node","src/index.js"]
+  # Aggregates counts per region from Kafka and publishes via RabbitMQ topic exchange
   regional_rollup_service:
     build: ./services/regional_rollup_service
     depends_on:
@@ -105,6 +117,7 @@ services:
       - KAFKA_BROKER=kafka:9092
       - RABBITMQ_URL=amqp://rabbitmq
     command: ["node","src/index.js"]
+  # Detects suspicious IP activity; consumes raw votes and produces security alerts to Kafka
   bot_detector_service:
     build: ./services/bot_detector_service
     depends_on:
@@ -113,6 +126,7 @@ services:
     environment:
       - KAFKA_BROKER=kafka:9092
     command: ["node","src/index.js"]
+  # Simple archiver: consumes raw votes from Kafka and logs them
   analytics_archiver:
     build: ./services/analytics_archiver
     depends_on:
@@ -121,6 +135,7 @@ services:
     environment:
       - KAFKA_BROKER=kafka:9092
     command: ["node","src/index.js"]
+  # Global dashboard (localhost:8090): consumes RabbitMQ live results and Kafka security alerts
   global_dashboard_worker:
     build: ./services/global_dashboard_worker
     depends_on:
@@ -135,6 +150,7 @@ services:
     ports:
       - "8090:8090"
     command: ["node","src/index.js"]
+  # Regional dashboard (localhost:8091): consumes RabbitMQ topic results per region
   regional_dashboard_worker:
     build: ./services/regional_dashboard_worker
     depends_on:

@@ -1,3 +1,4 @@
+// Global counts aggregator: consumes raw votes from Kafka, publishes live results via RabbitMQ
 const { Kafka } = require('kafkajs')
 const amqplib = require('amqplib')
 
@@ -6,6 +7,7 @@ async function main() {
   const kafka = new Kafka({ clientId: 'vote-processor', brokers: [broker] })
   const consumer = kafka.consumer({ groupId: 'vote-processor' })
   await consumer.connect()
+  // Kafka consumer: track last vote per user and maintain global counts
   await consumer.subscribe({ topic: 'raw_votes', fromBeginning: true })
 
   const counts = {}
@@ -28,6 +30,7 @@ async function main() {
   const conn = await amqplib.connect(rabbitUrl)
   const ch = await conn.createChannel()
   const ex = 'live_results_global'
+  // RabbitMQ fanout exchange: broadcast latest counts to all dashboards
   await ch.assertExchange(ex, 'fanout', { durable: false })
   setInterval(() => {
     ch.publish(ex, '', Buffer.from(JSON.stringify(counts)))

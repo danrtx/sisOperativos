@@ -1,3 +1,4 @@
+// Regional dashboard server: serves static UI, WebSocket; consumes RabbitMQ topic results
 const express = require('express')
 const amqplib = require('amqplib')
 const { Server } = require('ws')
@@ -13,6 +14,7 @@ async function main() {
   const conn = await amqplib.connect(rabbitUrl)
   const ch = await conn.createChannel()
   const ex = 'live_results_regional'
+  // RabbitMQ topic: consume any results.<region>
   await ch.assertExchange(ex, 'topic', { durable: false })
   const q = await ch.assertQueue('', { exclusive: true })
   await ch.bindQueue(q.queue, ex, 'results.*')

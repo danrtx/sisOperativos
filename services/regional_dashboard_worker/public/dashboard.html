@@ -1,3 +1,4 @@
+<!-- Regional dashboard UI: shows per-region candidate totals -->
 <!doctype html>
 <html>
 <head>
@@ -65,6 +66,7 @@
   </div>
 
   <script>
+    // Connect to WebSocket served by regional_dashboard_worker (localhost:8091)
     const ws = new WebSocket(`ws://${location.host}`)
     const state = {}
     const regionsDiv = document.getElementById('regions')
@@ -116,6 +118,7 @@
       const region = document.getElementById('reg').value
       const ip_address = document.getElementById('ip').value
       try {
+        // Voting API (localhost:8080): posts vote for validation/Kafka
         const r = await fetch('http://localhost:8080/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id, candidate_id, region, ip_address }) })
         document.getElementById('resp').textContent = `HTTP ${r.status}`
       } catch (e) {
@@ -130,6 +133,7 @@
       ev.preventDefault()
       const user_id = document.getElementById('regUser').value
       try {
+        // Register eligible user via API (Kafka eligible_voters)
         const r = await fetch('http://localhost:8080/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id }) })
         const txt = await r.text()
         document.getElementById('regResp').textContent = `HTTP ${r.status} ${txt}`

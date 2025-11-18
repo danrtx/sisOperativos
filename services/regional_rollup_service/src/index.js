@@ -1,3 +1,4 @@
+// Regional counts aggregator: consumes raw votes from Kafka, publishes per-region results via RabbitMQ
 const { Kafka } = require('kafkajs')
 const amqplib = require('amqplib')
 
@@ -6,6 +7,7 @@ async function main() {
   const kafka = new Kafka({ clientId: 'regional-rollup-service', brokers: [broker] })
   const consumer = kafka.consumer({ groupId: 'regional-rollup-service' })
   await consumer.connect()
+  // Kafka consumer: maintain rolling regional counts by candidate
   await consumer.subscribe({ topic: 'raw_votes', fromBeginning: true })
 
   const counts = {}
@@ -32,6 +34,7 @@ async function main() {
   const conn = await amqplib.connect(rabbitUrl)
   const ch = await conn.createChannel()
   const ex = 'live_results_regional'
+  // RabbitMQ topic exchange: publish each region to key results.<region>
   await ch.assertExchange(ex, 'topic', { durable: false })
   setInterval(() => {
     for (const region of Object.keys(counts)) {

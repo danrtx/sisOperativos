@@ -1,3 +1,4 @@
+// Global dashboard server: serves static UI, WebSocket; consumes RabbitMQ results and Kafka alerts
 const express = require('express')
 const amqplib = require('amqplib')
 const { Server } = require('ws')
@@ -8,12 +9,14 @@ async function main() {
   const app = express()
   app.use(express.static('public'))
   const server = app.listen(port)
+  // WebSocket broadcasts live updates to connected clients
   const wss = new Server({ server })
 
   const rabbitUrl = process.env.RABBITMQ_URL || 'amqp://rabbitmq'
   const conn = await amqplib.connect(rabbitUrl)
   const ch = await conn.createChannel()
   const ex = 'live_results_global'
+  // RabbitMQ fanout: consume global counts
   await ch.assertExchange(ex, 'fanout', { durable: false })
   const q = await ch.assertQueue('', { exclusive: true })
   await ch.bindQueue(q.queue, ex, '')
@@ -28,6 +31,7 @@ async function main() {
   const broker = process.env.KAFKA_BROKER || 'kafka:9092'
   const kafka = new Kafka({ clientId: 'global-dashboard-worker', brokers: [broker] })
   const consumer = kafka.consumer({ groupId: 'global-dashboard-alerts' })
+  // Keep a small window of recent alerts to replay on new connections
   const lastAlerts = []
   wss.on('connection', sock => {
     lastAlerts.forEach(payload => { try { sock.send(JSON.stringify({ type: 'alert', data: JSON.parse(payload) })) } catch {} })
